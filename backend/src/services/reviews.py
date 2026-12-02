@@ -5,9 +5,10 @@ from sqlalchemy.exc import IntegrityError
 from src.config.settings import Session
 from src.constants.workflow import Decision, Stage
 from src.models.review import Review
+from src.models.run import Run
 from src.schemas.resources import review_view
-from src.services import runs
 from src.services.audit import record
+from src.services.calibration_guard import assert_signable
 
 
 def lookup(db, run_id):
@@ -21,11 +22,16 @@ def list_reviews():
 
 def sign(run_id, body, reviewer):
     with Session.begin() as db:
-        run = runs.require(db, run_id)
+        run = db.get(Run, run_id)
+        if run is None:
+            raise HTTPException(404, "计算单不存在。")
         if run.status != Stage.SUCCEEDED.value:
             raise HTTPException(409, "计算成功后才能签审。")
         if lookup(db, run_id) is not None:
             raise HTTPException(409, "此计算单已有交接决定。")
+        # 并发守卫：仅签发（approve）受校准时效与首位稳健性约束；暂缓（hold）始终允许
+        if body.decision == Decision.APPROVE:
+            assert_signable(db, run)
         valid = {row["sample_id"] for row in run.result["rows"]}
         samples = list(dict.fromkeys(body.samples))
         if set(samples) - valid:

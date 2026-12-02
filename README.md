@@ -17,10 +17,11 @@
 | 模块 | 接口 |
 |---|---|
 | 穴盘起苗表 | `GET /api/datasets` 查询，`POST /api/datasets` 按内容哈希登记 CSV |
+| 湿度计校准 | `POST /api/calibrations` 登记/更正各台零点偏差范围，`GET /api/domain/calibrations` 查生效记录与失效历史 |
 | 损耗估算任务 | `POST /api/runs` 提交异步计算，`GET /api/runs/{id}` 读取状态、结果和指标 |
-| 按盘补苗预测 | `GET /api/domain/transplant-reserves/{run_id}` 提供下游结构化数据，`GET /api/runs/{id}/csv` 导出明细 |
+| 按盘补苗预测 | `GET /api/domain/transplant-reserves/{run_id}` 提供下游结构化数据（含首位稳健性与当时校准快照），`GET /api/runs/{id}/csv` 导出明细 |
 | 按苗种备苗单 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
-| 审计 | `GET /api/audit` 读取导入、计算、签发、退回记录 |
+| 审计 | `GET /api/audit` 读取导入、校准、计算、签发、退回记录 |
 
 ## 模型与输入
 
@@ -34,6 +35,7 @@
 | `split` | 用途 | 训练 / 留出 / 待处理 |
 | `batch` | 播种批号 | text |
 | `crop` | 苗种 | 鼠尾草 / 矮牵牛 / 百日菊 |
+| `station` | 湿度计台号（待处理盘必填，历史盘留空） | text · 可空 |
 | `plants` | 待起株数 | 8–128 |
 | `depth` | 孔穴深度 mm | 10–100 |
 | `moisture` | 基质相对湿度 | 0–100 |
@@ -44,6 +46,18 @@
 运行参数 `reserve` 默认 24，范围 1–150。按待补比例顺序分配，未覆盖部分送班长补排。
 
 数据不足或输入口径不成立时，任务返回 `failed` 及诊断信息。演示使用固定种子；可用数据版本 SHA-256、运行参数与依赖版本复现。
+
+## 新湿度计零点与首位盘稳健性
+
+新湿度计零点尚未确定，只知道每台一个校准范围（零点偏差的上下界）。同台测的待起盘**共用一个偏差**：该台各盘的 `moisture` 整体加上同一偏差后再进入既有损耗模型，排序与配苗规则保持不变。
+
+- 任务在执行瞬间快照当时生效的校准记录，结果中的 `stability` 给出结论：
+  - `stable`：在各台校准范围的全部偏差组合下，排序**始终是同一个首位盘**（`stable_sample_id`），可正常签发。
+  - `uncertain`：首位会随偏差变化，该班次暂缓签发；`evidence` 给出**两组可独立复算出不同首位的偏差组合**（`offsets` 按台号给出）。
+- 判定基于树模型对湿度的全部分裂阈值做精确枚举（阈值之间模型为常值），组合过多时退回均匀网格并以 `exhaustive=false` 标注。
+- 校准更正（`POST /api/calibrations` 同台号再次提交）会把旧记录置为 `superseded` 并记录替代链；引用旧校准的计算结论随即失效，需重算后才能签发，其他班次照常。
+- 更正在先、发放在后时，签发接口校验快照是否仍与当前生效校准一致，过期则返回 409 并列出失效台号，杜绝凭过期结论签单；暂缓（hold）不受限制。交接接口同时返回 `calibration_snapshot`（当时的校准记录）与 `calibration_stale_stations`。
+
 
 ## 启动
 

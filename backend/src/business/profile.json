@@ -67,6 +67,13 @@
       "optional": false
     },
     {
+      "key": "station",
+      "label": "湿度计台号",
+      "type": "text",
+      "choices": null,
+      "optional": true
+    },
+    {
       "key": "plants",
       "label": "待起株数",
       "type": "number",

@@ -14,6 +14,8 @@ def split_trays(rows):
         loss = row["loss"]
         if not float(row["plants"]).is_integer():
             raise ValueError("待起株数必须是整数。")
+        if row["split"] == "待处理" and not row.get("station"):
+            raise ValueError(f"待处理盘 {row['sample_id']} 缺少湿度计台号，无法按台分析零点偏差。")
         if row["split"]!="待处理" and (loss is None or not float(loss).is_integer() or loss>row["plants"]):
             raise ValueError("历史损耗须为非负整数，且不能超过盘内总株数。")
         if row["split"]=="待处理" and loss is not None:

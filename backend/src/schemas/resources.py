@@ -37,3 +37,17 @@ def review_view(review):
 
 def audit_view(event):
     return {"actor": event.actor, "action": event.action, "subject": event.subject, "created_at": utc(event.created_at)}
+
+
+def calibration_view(item):
+    return {
+        "id": item.id,
+        "station": item.station,
+        "offset_low": item.offset_low,
+        "offset_high": item.offset_high,
+        "status": item.status,
+        "reason": item.reason,
+        "actor": item.actor,
+        "supersedes_id": item.supersedes_id,
+        "created_at": utc(item.created_at),
+    }

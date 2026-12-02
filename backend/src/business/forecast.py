@@ -23,4 +23,4 @@ def train(rows):
         "盲测损耗数量 MAE":float(np.abs(residuals).mean()),
         "按总率的盲测 MAE":float(np.abs(observed-baseline).mean()),
         "每盘残差缓冲（株）":margin,
-    }
+    }, model
